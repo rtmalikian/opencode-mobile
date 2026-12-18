@@ -143,6 +143,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -296,6 +297,10 @@ class SessionComposerHost {
 
     /** The message field has the keyboard (iOS `messageFieldFocused`); the field follows it. */
     var messageFieldFocused by mutableStateOf(false)
+        internal set
+
+    /** Focus is on the field or a composer control; a mouse click moves it between them. */
+    var composerFocusWithin by mutableStateOf(false)
         internal set
 
     /** The trailing control pressed last (`true` Stop, `false` Send) and when ([System.nanoTime]); see `TrailingButton`. */
@@ -768,6 +773,8 @@ internal class SessionComposerEnv(
 
     val messageFieldFocused: Boolean get() = host.messageFieldFocused
 
+    val composerFocusWithin: Boolean get() = host.composerFocusWithin
+
     /** iOS `settledRecording`. */
     val settledRecording: Boolean? get() = view.dictationRetention.settledRecording(s.dictationHold != null, s.taskIdentity)
 
@@ -812,7 +819,7 @@ internal class SessionComposerEnv(
             // Answering a request, the field stays on the control row; a draft keeps its control
             // row showing, so the model is at hand.
             val expanded = !s.isAnsweringRequest && (
-                s.isDraft || messageFieldFocused || dictationActive || !s.draftShape.isEmpty ||
+                s.isDraft || messageFieldFocused || composerFocusWithin || dictationActive || !s.draftShape.isEmpty ||
                     hasComposerAttachments || s.dictationError != null || panelsHoldExpanded
                 )
             var controls = ComposerControls.make(
@@ -874,6 +881,7 @@ internal class SessionComposerEnv(
         if (!reducedMotion) host.sendReset.start()
         store.send(action)
         host.fieldLink.input?.takeParentText()
+        if (composerFocusWithin && !messageFieldFocused) focus()
         if (sentData.isEmpty()) return
         val sent = store.state
         val images = ArrayList<OpenCodeImageAttachment>()
@@ -896,7 +904,7 @@ internal class SessionComposerEnv(
     val isComposingDraft: Boolean
         get() {
             if (s.hasCall) return false
-            return messageFieldFocused || s.hasPromptContent || s.dictationHold != null || s.isDictating ||
+            return messageFieldFocused || composerFocusWithin || s.hasPromptContent || s.dictationHold != null || s.isDictating ||
                 s.isFinishingDictation || host.isAttachmentMenuOpen || host.keepsDraftProjectsFolded
         }
 
@@ -994,7 +1002,7 @@ private fun SessionComposerEnv.ComposerArea(modifier: Modifier) {
     // iOS `composerArea`: only this subtree follows the keyboard's frames. The field's focus
     // opens the row on the keyboard's spring.
     ComposerKeyboardMorph(
-        focused = messageFieldFocused,
+        focused = messageFieldFocused || composerFocusWithin,
         expanded = composerPresentation.expanded,
         pinned = composerPinnedExpanded,
         reducedMotion = reducedMotion,
@@ -1688,7 +1696,11 @@ private fun SessionComposerEnv.ComposerSurface(
             controlsTakeTouches = composerPresentation.expanded,
             panelHidden = host.floatingCallCovers,
         ) {
-            Box(Modifier.fillMaxWidth()) { Composer() }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { host.composerFocusWithin = it.hasFocus },
+            ) { Composer() }
         }
         // The drop highlight: decoration, taking no touches (iOS accent stroke, 2 pt, on swap).
         val dropAlpha by animateFloatAsState(
