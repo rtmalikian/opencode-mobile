@@ -154,7 +154,10 @@ private fun SessionComposerEnv.AgentButton() {
             currentID = currentID,
             agents = agents,
             onOpen = { store.send(Action.AgentsRequested) },
-            onPick = { store.send(Action.AgentPicked(it)) },
+            onPick = {
+                store.send(Action.AgentPicked(it))
+                if (composerFocusWithin && !messageFieldFocused) focus()
+            },
             targetDrop = ComposerLayoutMetrics.pickerTargetDrop.dp,
         )
     }
