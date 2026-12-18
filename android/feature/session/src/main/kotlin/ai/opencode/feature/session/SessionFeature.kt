@@ -682,6 +682,7 @@ class SessionFeature : Reducer<SessionFeature.State, SessionFeature.Action> {
         data object AgentsChanged : Action
         data class AgentsResponse(val result: Result<List<OpenCodeAutocompleteAgent>>) : Action
         data class AgentPicked(val agent: String) : Action
+        data object AgentCycleTapped : Action
         data object ProjectButtonTapped : Action
         /** The Project sheet finished sliding away. */
         data object ProjectPickerDismissed : Action

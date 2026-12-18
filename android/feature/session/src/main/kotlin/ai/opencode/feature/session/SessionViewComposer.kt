@@ -2307,6 +2307,11 @@ private fun SessionComposerEnv.ComposerInput(expanded: Boolean, recording: Boole
                     else if (!host.isImportingImages) sendMessage(Action.CommandReturnTapped)
                 }
             },
+            onCycleAgent = if (agentSelection && !recording && bar == null) {
+                { store.send(Action.AgentCycleTapped) }
+            } else {
+                null
+            },
             onNonSendNewline = { text -> if (!recording) store.send(Action.NonSendNewlineInserted(text)) },
             onDropTargetedChange = { view.isImageDropTargeted = it },
             returnKeySends = returnKeySends,

@@ -70,7 +70,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -548,8 +550,9 @@ private class ComposerFieldSwipeInput : ComposerSwipeInput {
  *   a request: `takesPasteAttachments`, so it goes in as text); dropped files go to [onFileDrop];
  *   dropped text on an unfocused field is appended on a new line.
  * - **Hardware keyboard.** Ctrl/⌘+Return → [onCommandReturn]; Shift+Return inserts a newline
- *   that never sends ([onNonSendNewline]); ↑/↓, Escape, Tab and Return drive Composer
- *   Autocomplete while its list is open ([autocompleteBridge]).
+ *   that never sends ([onNonSendNewline]); Shift+Tab → [onCycleAgent] when the host provides
+ *   one; ↑/↓, Escape, Tab and Return drive Composer Autocomplete while its list is open
+ *   ([autocompleteBridge]).
  * - **Return sends.** With [returnKeySends] the IME shows Send; it inserts a newline the
  *   parent reads as Return (`new == old + "\n"`), as iOS does.
  * - **Swipes.** A downward swipe on the focused field dismisses the keyboard; an upward swipe
@@ -590,6 +593,7 @@ fun ComposerTextInput(
     onDismissKeyboard: (() -> Unit)? = null,
     onFocusKeyboard: (() -> Unit)? = null,
     onCommandReturn: (() -> Unit)? = null,
+    onCycleAgent: (() -> Unit)? = null,
     onNonSendNewline: ((String) -> Unit)? = null,
     onDropTargetedChange: ((Boolean) -> Unit)? = null,
     returnKeySends: Boolean = false,
@@ -637,6 +641,7 @@ fun ComposerTextInput(
     val currentOnFileDrop by rememberUpdatedState(onFileDrop)
     val currentOnDismissKeyboard by rememberUpdatedState(onDismissKeyboard)
     val currentOnFocusKeyboard by rememberUpdatedState(onFocusKeyboard)
+    val currentOnCycleAgent by rememberUpdatedState(onCycleAgent)
     val currentOnNonSendNewline by rememberUpdatedState(onNonSendNewline)
     val currentOnDropTargetedChange by rememberUpdatedState(onDropTargetedChange)
     val currentBridge by rememberUpdatedState(autocompleteBridge)
@@ -1130,13 +1135,20 @@ fun ComposerTextInput(
                     // iOS `ComposerTapObserver`: a lone finger's quick tap on the text may be
                     // a double tap's first half ([ComposerDoubleTap]).
                     var isTap = currentEvent.changes.size == 1 && down.type == PointerType.Touch
+                    var isQuickPress = currentEvent.changes.size == 1 &&
+                        (down.type == PointerType.Touch || down.type == PointerType.Mouse)
                     val tapSlopPx = ComposerDoubleTap.TAP_SLOP_DP.dp.toPx()
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (event.changes.size > 1 || (change.position - down.position).getDistance() > tapSlopPx) isTap = false
+                        if (event.changes.size > 1 || (change.position - down.position).getDistance() > tapSlopPx) {
+                            isTap = false
+                            isQuickPress = false
+                        }
                         if (isTap && !change.pressed) {
                             noteTap(down.position, down.uptimeMillis, change.uptimeMillis, size.height.toFloat())
+                        }
+                        if (isQuickPress && !change.pressed) {
                             // The field places the caret and shows its handle on this up.
                             val viewportHeight = size.height.toFloat()
                             settleScope.launch { hideCaretHandleIfItHangsOut { viewportHeight } }
@@ -1223,6 +1235,11 @@ fun ComposerTextInput(
                 .onPreviewKeyEvent { event ->
                     if (held) return@onPreviewKeyEvent event.key == Key.Enter || event.key == Key.NumPadEnter
                     if (currentBridge?.handleKeyEvent(event) == true) return@onPreviewKeyEvent true
+                    if (event.isAgentCycleShortcut()) {
+                        val cycleAgent = currentOnCycleAgent ?: return@onPreviewKeyEvent false
+                        if (event.type == KeyEventType.KeyDown) cycleAgent()
+                        return@onPreviewKeyEvent true
+                    }
                     val isReturn = event.key == Key.Enter || event.key == Key.NumPadEnter
                     if (!isReturn) return@onPreviewKeyEvent false
                     when {
@@ -1273,6 +1290,9 @@ fun ComposerTextInput(
         ) }
     }
 }
+
+internal fun KeyEvent.isAgentCycleShortcut(): Boolean =
+    key == Key.Tab && isShiftPressed && !isCtrlPressed && !isAltPressed && !isMetaPressed
 
 /** iOS `PerfFrameLatency.begin("keystroke")` once the hold and autocomplete accept an edit. */
 private object PerfKeystroke : InputTransformation {

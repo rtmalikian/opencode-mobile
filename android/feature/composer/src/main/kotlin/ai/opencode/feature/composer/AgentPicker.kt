@@ -11,6 +11,8 @@ import ai.opencode.core.ui.OpenCodeMinTapTarget
 import ai.opencode.core.ui.OpenCodeTextStyles
 import ai.opencode.core.ui.OpenCodeTheme
 import ai.opencode.core.ui.SFSymbol
+import ai.opencode.core.ui.excludedFromDrawerPan
+import ai.opencode.core.ui.openCodeTapTarget
 import ai.opencode.feature.composer.modelpicker.OnePickerChipRoll
 import ai.opencode.feature.composer.plusmenu.findActivity
 import ai.opencode.server.model.AgentDisplayName
@@ -133,10 +135,12 @@ fun AgentChip(
     Box(modifier.offset(y = targetDrop)) {
         Row(
             Modifier
+                .excludedFromDrawerPan(enabled)
                 .clickable(enabled = enabled, role = Role.Button) {
                     // A tap on the chip while the menu is open has already closed it as an outside tap.
                     if (SystemClock.uptimeMillis() - closedAt > 500) open = !open
                 }
+                .openCodeTapTarget(accessibility = false)
                 .heightIn(min = 48.dp)
                 .clearAndSetSemantics {
                     contentDescription = chooseAgentDescription

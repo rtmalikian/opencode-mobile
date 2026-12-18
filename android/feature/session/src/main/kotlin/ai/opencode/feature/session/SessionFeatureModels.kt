@@ -224,7 +224,7 @@ internal fun SessionFeature.reduceModelsAndFamily(state: State, action: Action):
 
     is Action.Delegate -> Reduced(state)
 
-    Action.AgentsRequested, Action.AgentsChanged, is Action.AgentsResponse, is Action.AgentPicked, is Action.AgentApplied -> reduceAgents(state, action)
+    Action.AgentsRequested, Action.AgentsChanged, is Action.AgentsResponse, is Action.AgentPicked, Action.AgentCycleTapped, is Action.AgentApplied -> reduceAgents(state, action)
 
     else -> null
 }

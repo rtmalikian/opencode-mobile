@@ -252,6 +252,43 @@ class SessionFeatureTestsAgentSelection {
         store.send(Action.AgentPicked("plan"))
     }
 
+    @Test fun cyclingAgentsPicksTheNextPrimaryAgent() = sessionTest { h ->
+        val store = h.agentStore(h.makeState(session = agentSession()), calls = LockIsolated(emptyList()))
+        store.send(Action.AgentsResponse(Result.success(agents))) { it.withPrimaryAgents(agents).listed() }
+        store.send(Action.AgentCycleTapped)
+        assertEquals(mapOf("ses_1" to "plan"), store.state.sessionAgents)
+        assertEquals("Plan", store.state.currentAgentName)
+        store.send(Action.AgentCycleTapped)
+        assertEquals(mapOf("ses_1" to "build"), store.state.sessionAgents)
+        assertEquals("Build", store.state.currentAgentName)
+    }
+
+    @Test fun cyclingAgentsFromAnUnlistedCurrentAgentPicksTheFirst() = sessionTest { h ->
+        val store = h.agentStore(h.makeState(session = agentSession("review")), calls = LockIsolated(emptyList()))
+        store.send(Action.AgentsResponse(Result.success(agents))) { it.withPrimaryAgents(agents).listed() }
+        store.send(Action.AgentCycleTapped)
+        assertEquals(mapOf("ses_1" to "build"), store.state.sessionAgents)
+        assertEquals("Build", store.state.currentAgentName)
+    }
+
+    @Test fun cyclingAgentsDoesNothingWithFewerThanTwoAgents() = sessionTest { h ->
+        val store = h.agentStore(h.makeState(session = agentSession()), calls = LockIsolated(emptyList()))
+        store.send(Action.AgentsResponse(Result.success(agents.take(1)))) { it.withPrimaryAgents(agents.take(1)).listed() }
+        store.send(Action.AgentCycleTapped)
+        assertTrue(store.state.sessionAgents.isEmpty())
+        assertEquals("Build", store.state.currentAgentName)
+    }
+
+    @Test fun cyclingAgentsDoesNothingWhenAgentSelectionIsOff() = sessionTest { h ->
+        val state = h.makeState(session = agentSession())
+        state.agentSelection.isEnabled.set(false)
+        val store = h.agentStore(state, calls = LockIsolated(emptyList()))
+        store.send(Action.AgentsResponse(Result.success(agents))) { it.withPrimaryAgents(agents).listed() }
+        store.send(Action.AgentCycleTapped)
+        assertTrue(store.state.sessionAgents.isEmpty())
+        assertEquals("Build", store.state.currentAgentName)
+    }
+
     /**
      * A pick is applied just before the prompt; once the session has it,
      * the next send switches nothing.
@@ -484,6 +521,14 @@ class SessionFeatureTestsAgentSelection {
             it.copy(currentModel = zen.ref, agentSelection = it.agentSelection.copy(draftAgent = "ask", draftModelPicks = mapOf("build" to mini.ref)))
         }
         store.send(Action.AgentPicked("build")) { it.withDraftAgent("build").copy(currentModel = mini.ref) }
+    }
+
+    @Test fun cyclingADraftsAgentSwitchesItsModel() = sessionTest { h ->
+        val state = h.modelDraft().withPrimaryAgents(modelAgents).catalogued().copy(currentModel = flash.ref("max"))
+        val store = h.store(state)
+        store.send(Action.AgentCycleTapped) { it.withDraftAgent("plan").copy(currentModel = opus.ref) }
+        store.send(Action.AgentCycleTapped) { it.withDraftAgent("ask").copy(currentModel = zen.ref) }
+        store.send(Action.AgentCycleTapped) { it.withDraftAgent("build").copy(currentModel = flash.ref("max")) }
     }
 
     /**

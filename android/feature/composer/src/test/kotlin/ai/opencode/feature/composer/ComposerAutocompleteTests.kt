@@ -522,6 +522,35 @@ class ComposerAutocompleteTests {
         assertEquals(listOf(targetChip.id), deletedChipIDs)
     }
 
+    private fun keyEvent(code: Int, metaState: Int = 0): androidx.compose.ui.input.key.KeyEvent =
+        androidx.compose.ui.input.key.KeyEvent(
+            android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, code, 0, metaState),
+        )
+
+    @Test fun shiftTabIsTheAgentCycleShortcut() {
+        assertTrue(keyEvent(android.view.KeyEvent.KEYCODE_TAB, android.view.KeyEvent.META_SHIFT_ON).isAgentCycleShortcut())
+        assertFalse(keyEvent(android.view.KeyEvent.KEYCODE_TAB).isAgentCycleShortcut())
+        assertFalse(
+            keyEvent(
+                android.view.KeyEvent.KEYCODE_TAB,
+                android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_CTRL_ON,
+            ).isAgentCycleShortcut(),
+        )
+        assertFalse(
+            keyEvent(
+                android.view.KeyEvent.KEYCODE_TAB,
+                android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_META_ON,
+            ).isAgentCycleShortcut(),
+        )
+        assertFalse(
+            keyEvent(
+                android.view.KeyEvent.KEYCODE_TAB,
+                android.view.KeyEvent.META_SHIFT_ON or android.view.KeyEvent.META_ALT_ON,
+            ).isAgentCycleShortcut(),
+        )
+        assertFalse(keyEvent(android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.META_SHIFT_ON).isAgentCycleShortcut())
+    }
+
     /** The reducer half (see the class note). */
     @Test fun midDraftChipInsertAndChipDeletePreserveCaretOffset() = runTest {
         val store = makeStore(

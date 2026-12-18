@@ -130,18 +130,18 @@ internal fun SessionFeature.reduceAgents(state: State, action: Action): Reduced<
         }
     }
 
-    is Action.AgentPicked -> {
-        val id = action.agent
-        if (id == state.currentAgentID) {
+    is Action.AgentPicked -> pickAgent(state, action.agent)
+
+    Action.AgentCycleTapped -> {
+        if (!state.agentSelection.isEnabled.value) {
             Reduced(state)
         } else {
-            haptics.play(Haptic.selection)
-            val session = state.session
-            if (session != null) {
-                state.agentSelection.sessionAgents.update { it + (session.id to id) }
+            val agents = state.primaryAgents
+            if (agents.size < 2) {
                 Reduced(state)
             } else {
-                Reduced(state.pickingDraftAgent(id))
+                val currentIndex = agents.indexOfFirst { it.id == state.currentAgentID }
+                pickAgent(state, agents[(currentIndex + 1) % agents.size].id)
             }
         }
     }
@@ -149,6 +149,18 @@ internal fun SessionFeature.reduceAgents(state: State, action: Action): Reduced<
     is Action.AgentApplied -> Reduced(state.agentApplied(action.agent, action.sessionID))
 
     else -> Reduced(state)
+}
+
+private fun SessionFeature.pickAgent(state: State, id: String): Reduced<State, Action> {
+    if (id == state.currentAgentID) return Reduced(state)
+    haptics.play(Haptic.selection)
+    val session = state.session
+    return if (session != null) {
+        state.agentSelection.sessionAgents.update { it + (session.id to id) }
+        Reduced(state)
+    } else {
+        Reduced(state.pickingDraftAgent(id))
+    }
 }
 
 /** The pick a send would apply now, while Agent Selection is on. */
